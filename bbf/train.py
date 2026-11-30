@@ -152,7 +152,7 @@ def print_replay_config(base_dir, run_number):
   replay_ratio = query_gin('BBFAgent.replay_ratio')
   batch_size = query_gin('BBFAgent.batch_size')
   # Replay ratio in gradient updates per env step, as in the BBF paper
-  rr = f'{replay_ratio / batch_size:g}'
+  rr = replay_ratio / batch_size
 
   print('=' * 80)
   if replay_scheme == 'short_long':
@@ -171,11 +171,18 @@ def print_replay_config(base_dir, run_number):
     tf_lambda = query_gin('BBFAgent.tf_lambda', 0.0)
     print(f'  SUFT tf_lambda:      {tf_lambda}'
           + (' (disabled)' if not tf_lambda else ', on the short term samples'))
+    print('  short term flush:    at every network reset (reset_every '
+          f'{query_gin("BBFAgent.reset_every")}), the short term buffer is '
+          'moved into the long term buffer')
+    wait = query_gin('BBFAgent.wait_for_full_short_term', False)
+    print(f'  wait after reset:    {wait}'
+          + (', no updates until the short term buffer is full again'
+             if wait else ''))
   else:
     print(f'BBF with replay_scheme={replay_scheme} (from the gin configs)')
     print(f'  game:                {query_gin("DataEfficientAtariRunner.game_name")}')
     print(f'  run number:          {run_number}')
-  print(f'  replay ratio:        {rr} (gin replay_ratio {replay_ratio}, '
+  print(f'  replay ratio:        {rr:g} (gin replay_ratio {replay_ratio}, '
         f'batch size {batch_size})')
   print(f'  base dir:            {base_dir}')
   print('=' * 80)

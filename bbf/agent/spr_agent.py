@@ -1076,6 +1076,7 @@ class BBFAgent(dqn_agent.JaxDQNAgent):
       target_eval_mode=False,
       offline_update_frac=0,
       tf_lambda=0.0,
+      wait_for_full_short_term=False,
       suft_debug_checks=False,
       summary_writer=None,
       half_precision=False,
@@ -1162,6 +1163,9 @@ class BBFAgent(dqn_agent.JaxDQNAgent):
         target network picks the action and the online network gives its
         Q(s, a)). Only added for the short term samples, so it requires
         replay_scheme='short_long'. 0 disables it.
+      wait_for_full_short_term: bool, after every reset, do no gradient or
+        target network updates until the short term buffer, emptied by the
+        reset, is full again. Requires replay_scheme='short_long'.
       suft_debug_checks: bool, validate the SUFT term while training (masks,
         loss composition, detached Q_old) and print SUFT loss values. Slow,
         for debugging only.
@@ -1201,6 +1205,17 @@ class BBFAgent(dqn_agent.JaxDQNAgent):
       raise ValueError("tf_lambda > 0 (SUFT) requires replay_scheme="
                        "'short_long', got '{}'".format(replay_scheme))
     logging.info("\t tf_lambda (SUFT): %f", self._tf_lambda)
+    self._wait_for_full_short_term = bool(wait_for_full_short_term)
+    if self._wait_for_full_short_term:
+      if replay_scheme != "short_long":
+        raise ValueError("wait_for_full_short_term requires replay_scheme="
+                         "'short_long', got '{}'".format(replay_scheme))
+      if offline_update_frac > 0:
+        raise ValueError("wait_for_full_short_term can't be used with "
+                         "offline_update_frac > 0, which trains right after "
+                         "each reset")
+    logging.info("\t wait_for_full_short_term: %s",
+                 self._wait_for_full_short_term)
     self._suft_debug_checks = bool(suft_debug_checks) and self._use_suft
     self._suft_debug_count = 0
     self._suft_grad_checks_done = set()
@@ -1422,6 +1437,13 @@ class BBFAgent(dqn_agent.JaxDQNAgent):
               ReplayElement("old_q_value", (), onp.float32)
           ] if self._use_suft else None,
       )
+      if (self._wait_for_full_short_term and
+          0 < self.reset_every <= buffer.short_term_length):
+        raise ValueError(
+            "wait_for_full_short_term needs reset_every ({}) to be larger than "
+            "the short term buffer ({} steps per environment), otherwise "
+            "training never resumes after a reset".format(
+                self.reset_every, buffer.short_term_length))
     elif self._replay_scheme == "prioritized":
       buffer = subsequence_replay_buffer.PrioritizedJaxSubsequenceParallelEnvReplayBuffer(
           observation_shape=self.observation_shape,
@@ -1579,6 +1601,16 @@ class BBFAgent(dqn_agent.JaxDQNAgent):
 
     if self.reset_priorities:
       self._replay.reset_priorities()
+    if self._replay_scheme == "short_long":
+      # The short term buffer restarts empty, holding only the transitions
+      # collected by the reset network.
+      self._replay.flush_short_term()
+      # Drop the batches sampled before the reset, which hold pre-reset short
+      # term samples. The new prefetcher samples its first batch at the next
+      # update.
+      self.initialize_prefetcher()
+      if hasattr(self, "replay_elements"):
+        del self.replay_elements
     (
         self.online_params,
         self.target_network_params,
@@ -1867,12 +1899,19 @@ class BBFAgent(dqn_agent.JaxDQNAgent):
           strip_params_layer=True,
       )
 
+  def _waiting_for_short_term(self):
+    """Whether updates are paused until the short term buffer refills."""
+    return (self._wait_for_full_short_term and
+            self._replay.short_term_refilling())
+
   def _train_step(self):
     """Runs a single training step.
 
-    Runs training if both:
+    Runs training if all of:
         (1) A minimum number of frames have been added to the replay buffer.
         (2) `training_steps` is a multiple of `update_period`.
+        (3) With `wait_for_full_short_term`, the short term buffer is not
+            refilling after a reset.
 
     Also, syncs weights from online_network_params to target_network_params if
     training steps is a multiple of target update period.
@@ -1881,7 +1920,8 @@ class BBFAgent(dqn_agent.JaxDQNAgent):
       self.initialize_prefetcher()
 
     if self._replay.add_count > self.min_replay_history:
-      if self.training_steps % self.update_period == 0:
+      if (self.training_steps % self.update_period == 0 and
+          not self._waiting_for_short_term()):
         for i in range(self._num_updates_per_train_step):
           self._training_step_update(i, offline=False)
     if self.reset_every > 0 and self.training_steps > self.next_reset:

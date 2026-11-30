@@ -97,22 +97,28 @@ if [ -z "$REPLAY_RATIO" ] || [ -z "$BATCH_SIZE" ]; then
 fi
 RR=$(awk -v r="$REPLAY_RATIO" -v b="$BATCH_SIZE" 'BEGIN { print r / b }')
 
+# Whether updates wait after every reset until the short term buffer is full again (True or False,
+# False when it is not set in the gin configs). Also passed as a binding, so the run always matches its name
+WAIT_FULL=$(sed -n "s/^BBFAgent\.wait_for_full_short_term *= *\(True\|False\).*/\1/p" bbf/configs/BBF.gin "$GIN_FILE" | tail -1)
+WAIT_FULL=${WAIT_FULL:-False}
+
 BUFFER=bbf.replay_memory.subsequence_replay_buffer.ShortLongTermJaxSubsequenceParallelEnvReplayBuffer
 # String values in double quotes: bbf/train.py strips single quotes from the bindings
 GIN_BINDINGS=(
   "--gin_bindings=BBFAgent.replay_scheme = \"short_long\""
   "--gin_bindings=BBFAgent.target_action_selection = True"
   "--gin_bindings=BBFAgent.tf_lambda = $TF_LAMBDA"
+  "--gin_bindings=BBFAgent.wait_for_full_short_term = $WAIT_FULL"
   "--gin_bindings=JaxDQNAgent.epsilon_train = $EPSILON"
   "--gin_bindings=$BUFFER.sampling_fraction = $SAMPLING_FRACTION"
   "--gin_bindings=$BUFFER.short_term_buffer_size = $SHORT_SIZE"
 )
 
-RUN_NAME=suft_sweep_bbf_rr${RR}_tas_short${SHORT_SIZE}_frac${SAMPLING_FRACTION}_eps${EPSILON}_tf_lambda${TF_LAMBDA}_run${RUN_NUMBER}_${GAME}_100k
+RUN_NAME=suft_sweep_bbf_rr${RR}_tas_short${SHORT_SIZE}_frac${SAMPLING_FRACTION}_eps${EPSILON}_tf_lambda${TF_LAMBDA}_wait_full${WAIT_FULL}_run${RUN_NUMBER}_${GAME}_100k
 LOG_FILE=results/$RUN_NAME.log
 
 echo "Task $SLURM_ARRAY_TASK_ID/$N_TASKS: $GAME run $RUN_NUMBER, tf_lambda $TF_LAMBDA, epsilon_train $EPSILON," \
-     "sampling_fraction $SAMPLING_FRACTION, short_term_buffer_size $SHORT_SIZE -> $LOG_FILE"
+     "sampling_fraction $SAMPLING_FRACTION, short_term_buffer_size $SHORT_SIZE, wait_for_full_short_term $WAIT_FULL -> $LOG_FILE"
 
 source venv/bin/activate
 mkdir -p results

@@ -86,7 +86,14 @@ RR=$(awk -v r="$REPLAY_RATIO" -v b="$BATCH_SIZE" 'BEGIN { print r / b }')
 TF_LAMBDA=$(gin_value 'BBFAgent\.tf_lambda')
 TF_LAMBDA=${TF_LAMBDA:-0}
 
-RUN_NAME=short_long_bbf_rr${RR}_short${SHORT_SIZE}_frac${SAMPLING_FRACTION}_tf_lambda${TF_LAMBDA}_run${RUN_NUMBER}_${GAME}_100k
+# Whether updates wait after every reset until the short term buffer is full again (True or False,
+# False when it is not set in the gin configs). Also passed as a binding, so the run always matches its name
+WAIT_FULL=$(sed -n "s/^BBFAgent\.wait_for_full_short_term *= *\(True\|False\).*/\1/p" bbf/configs/BBF.gin "$GIN_FILE" | tail -1)
+WAIT_FULL=${WAIT_FULL:-False}
+
+GIN_BINDINGS+=("--gin_bindings=BBFAgent.wait_for_full_short_term = $WAIT_FULL")
+
+RUN_NAME=short_long_bbf_rr${RR}_short${SHORT_SIZE}_frac${SAMPLING_FRACTION}_tf_lambda${TF_LAMBDA}_wait_full${WAIT_FULL}_run${RUN_NUMBER}_${GAME}_100k
 LOG_FILE=results/$RUN_NAME.log
 
 source venv/bin/activate
