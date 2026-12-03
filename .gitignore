@@ -3,7 +3,7 @@ venv/
 env/
 ENV/
 .venv/
-
+/results
 # Python
 __pycache__/
 *.py[cod]
