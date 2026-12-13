@@ -23,12 +23,12 @@ Values for each RR:
   ------+--------------+------------------+------------
   0.25  |      8       |        1         |  160_000
   1     |     32       |        1         |   40_000
-  2     |     64       |        2         |   20_000    <- current BBF.gin
-  4     |    128       |        4         |   10_000
+  2     |     64       |        2         |   20_000
+  4     |    128       |        4         |   10_000    <- current BBF.gin
   8     |    256       |        8         |    5_000    <- BBF paper default
 
-RR 2 is what BBF.gin holds now and RR 8 is what it held before the
-"RR of 2" commit. The other three rows are derived with the rules below.
+RR 4 is what BBF.gin holds now, RR 8 is what it held before the
+"RR of 2" commit and RR 2 is BBF.gin before RR 4. RR 0.25 and RR 1 are derived with the rules below.
 
 
 2. Where the values come from
