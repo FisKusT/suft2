@@ -207,6 +207,11 @@ class JaxSubsequenceParallelEnvReplayBuffer(object):
         [math.pow(self._gamma, n) for n in range(update_horizon + 1)],
         dtype=np.float32)
     self._next_experience_is_episode_start = True
+    # Optional callable applied to the stored per-step rewards when a batch is
+    # sampled, before the n-step returns are summed. Set by the runner with
+    # reward_normalization = 'max_at_sampling' (the buffer then holds the raw
+    # environment rewards).
+    self.reward_transform = None
     self._episode_end_indices = set()
 
   def _create_storage(self):
@@ -634,6 +639,8 @@ class JaxSubsequenceParallelEnvReplayBuffer(object):
     trajectory_rewards = self._store['reward'][(trajectory_indices + 1) %
                                                self._replay_length,
                                                trajectory_b_indices]
+    if self.reward_transform is not None:
+      trajectory_rewards = self.reward_transform(trajectory_rewards)
 
     returns = np.cumsum(trajectory_discount_vector * trajectory_rewards, axis=0)
 

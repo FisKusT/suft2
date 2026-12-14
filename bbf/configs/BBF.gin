@@ -68,6 +68,15 @@ DataEfficientAtariRunner.num_eval_episodes = 100    # agent episodes
 DataEfficientAtariRunner.num_eval_envs = 100    # agent episodes
 DataEfficientAtariRunner.num_train_envs = 1    # agent episodes
 DataEfficientAtariRunner.max_noops = 30
+# 'clip' clips rewards to [-1, 1]. 'max' divides positive rewards by the game's max positive reward
+# and negative rewards by its max negative reward (abs) before storing them, see
+# bbf/reward_normalization.py. 'max_at_sampling' stores the raw rewards in the replay buffer and
+# divides them the same way when a batch is sampled.
+DataEfficientAtariRunner.reward_normalization = 'max_at_sampling'
+# For 'max_at_sampling': 'hardcoded' uses the max values of bbf/reward_normalization.py (Assault has
+# none and raises an error), 'learned' the largest positive and negative (abs) rewards seen so far in
+# training (every new max is printed to the log).
+DataEfficientAtariRunner.reward_max_source = 'hardcoded'
 Runner.max_steps_per_episode = 27000    # agent steps
 
 bbf.replay_memory.subsequence_replay_buffer.PrioritizedJaxSubsequenceParallelEnvReplayBuffer.replay_capacity = 200000

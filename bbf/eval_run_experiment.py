@@ -21,6 +21,7 @@ import sys
 import time
 
 from absl import logging
+from bbf import reward_normalization as reward_norm_lib
 from dopamine.discrete_domains import atari_lib
 from dopamine.discrete_domains import iteration_statistics
 from dopamine.discrete_domains import run_experiment
@@ -160,6 +161,11 @@ def normalize_score(ret, game):
   )
 
 
+def _game_key(game_name):
+  """The game name as the score and max reward dictionaries spell it."""
+  return game_name.lower().replace('_', '').replace(' ', '')
+
+
 def create_env_wrapper(create_env_fn):
 
   def inner_create(*args, **kwargs):
@@ -191,13 +197,41 @@ class DataEfficientAtariRunner(run_experiment.Runner):
       num_eval_envs=100,
       num_train_envs=4,
       eval_one_to_one=True,
+      reward_normalization='clip',
+      reward_max_source='hardcoded',
   ):
-    """Specify the number of evaluation episodes."""
+    """Specify the number of evaluation episodes.
+
+    reward_normalization: 'clip' clips each reward to [-1, 1] (when
+      Runner.clip_rewards is True). 'max' divides positive rewards by the
+      game's largest positive reward and negative rewards by the absolute
+      value of its most negative reward (bbf/reward_normalization.py), before
+      storing them. 'max_at_sampling' stores the raw rewards in the replay
+      buffer and divides them the same way when a batch is sampled.
+    reward_max_source: for 'max_at_sampling', 'hardcoded' uses the max values
+      of bbf/reward_normalization.py and 'learned' the largest positive and
+      negative (abs) rewards seen so far in training.
+    """
+    if reward_normalization not in ('clip', 'max', 'max_at_sampling'):
+      raise ValueError(
+          f'Unknown reward_normalization {reward_normalization!r}, '
+          "expected 'clip', 'max' or 'max_at_sampling'.")
+    self.reward_normalization = reward_normalization
+    self.reward_normalizer = None
+    # Fail before building the agent and the environments.
+    if reward_normalization == 'max':
+      reward_norm_lib.check_game(_game_key(game_name))
+    elif reward_normalization == 'max_at_sampling':
+      self.reward_normalizer = reward_norm_lib.RewardNormalizer(
+          _game_key(game_name), reward_max_source)
     create_environment_fn = functools.partial(
         create_environment_fn, game_name=game_name
     )
     super().__init__(
         base_dir, create_agent_fn, create_environment_fn=create_environment_fn)
+    if self.reward_normalizer is not None:
+      # The buffer keeps the raw rewards and normalizes them when sampling.
+      self._agent._replay.reward_transform = self.reward_normalizer  # pylint: disable=protected-access
 
     self._num_iterations = int(self._num_iterations)
     self._start_iteration = int(self._start_iteration)
@@ -221,7 +255,7 @@ class DataEfficientAtariRunner(run_experiment.Runner):
     self.train_state = None
     self._agent.reset_all(self._initialize_episode(self.train_envs))
     self._agent.cache_train_state()
-    self.game_name = game_name.lower().replace('_', '').replace(' ', '')
+    self.game_name = _game_key(game_name)
 
   def _run_one_phase(self,
                      envs,
@@ -433,7 +467,15 @@ class DataEfficientAtariRunner(run_experiment.Runner):
 
         b += 1
 
-      if self._clip_rewards:
+      if self.reward_normalization == 'max':
+        # Divide by the game's positive or negative max reward.
+        rewards = reward_norm_lib.normalize_rewards(rewards, self.game_name)
+      elif self.reward_normalization == 'max_at_sampling':
+        # Stored raw; the replay buffer normalizes when sampling. Only the
+        # training rewards update the learned max values.
+        if not self._agent.eval_mode:
+          self.reward_normalizer.update(rewards, self.num_steps + total_steps)
+      elif self._clip_rewards:
         # Perform reward clipping.
         rewards = np.clip(rewards, -1, 1)
 
