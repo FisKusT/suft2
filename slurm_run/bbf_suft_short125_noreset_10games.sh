@@ -1,43 +1,43 @@
 #!/bin/bash
-#SBATCH --job-name=bbf_suft_short125_wf
+#SBATCH --job-name=bbf_suft_short125_nr
 #SBATCH --partition=shaham-L40-fast
 #SBATCH --gres=gpu:1
 #SBATCH --mem=100G
-#SBATCH --array=0-99
+#SBATCH --array=0-39
 #SBATCH --mail-type=END
 #SBATCH --mail-user=fiskust@biu.ac.il
 
-# The best configuration of the CrazyClimber small short term sweep (bbf_suft_small_short_sweep.sh) on the other 25
-# Atari 100k games, as one job array (25 games x 4 runs = 100 tasks):
+# The best configuration of the CrazyClimber small short term sweep (bbf_suft_small_short_sweep.sh), without
+# network resets, on 10 Atari 100k games, as one job array (10 games x 4 runs = 40 tasks):
+#   reset_every                      0 (no resets, so the short term buffer is never flushed)
+#   wait_for_full_short_term         False (nothing to wait for without resets)
 #   short_term_buffer_size           125
-#   wait_for_full_short_term         True (no updates after a reset until the short term buffer is full)
 #   tf_lambda (SUFT weight)          0.1
 #   epsilon_train                    0.05
 #   sampling_fraction (short term)   0.2
-#   games                            the 26 Atari 100k games without CrazyClimber (already done in the sweep)
+#   games                            Kangaroo DemonAttack CrazyClimber Gopher UpNDown Assault KungFuMaster
+#                                    Boxing Alien Seaquest
 #   runs                             0 1 2 3
-# Same gin bindings and log / result names as bbf_suft_small_short_sweep.sh, so the results sit next to the sweep's.
+# Same gin bindings as bbf_suft_small_short_sweep.sh plus the two above. The log / result names end in _noreset
+# instead of _wait_full<True|False>, so they don't mix with the runs that had resets.
 # One email when the whole array has finished: --mail-type=END on a job array sends a single
 # email for the array, not one per task (adding ARRAY_TASKS to --mail-type would make it per task)
-# Fixed: replay_scheme = 'short_long', target_action_selection = True (also the BBF.gin value). Everything else (replay
-# ratio, resets, replay capacity, ...) comes from bbf/configs/BBF.gin
+# Fixed: replay_scheme = 'short_long', target_action_selection = True (also the BBF.gin value), reset_every = 0,
+# wait_for_full_short_term = False. Everything else (replay ratio, replay capacity, ...) comes from bbf/configs/BBF.gin
 #
 # Usage:
-#   sbatch bbf_suft_short125_wait_full_25games.sh                     submit all 100 tasks
-#   sbatch --array=0-99%4 bbf_suft_short125_wait_full_25games.sh      at most 4 tasks at a time
-#   sbatch --array=17 bbf_suft_short125_wait_full_25games.sh          rerun one task
-#   sbatch --partition=L40s-4h bbf_suft_short125_wait_full_25games.sh on another partition
-#   bash bbf_suft_short125_wait_full_25games.sh --list                print the task table without submitting
-# The repo on the server is BBF_DIR (default below), e.g. BBF_DIR=/path/to/suft2 sbatch bbf_suft_short125_wait_full_25games.sh
+#   sbatch bbf_suft_short125_noreset_10games.sh                     submit all 40 tasks
+#   sbatch --array=0-39%4 bbf_suft_short125_noreset_10games.sh      at most 4 tasks at a time
+#   sbatch --array=17 bbf_suft_short125_noreset_10games.sh          rerun one task
+#   sbatch --partition=L40s-4h bbf_suft_short125_noreset_10games.sh on another partition
+#   bash bbf_suft_short125_noreset_10games.sh --list                print the task table without submitting
+# The repo on the server is BBF_DIR (default below), e.g. BBF_DIR=/path/to/suft2 sbatch bbf_suft_short125_noreset_10games.sh
 
 SHORT_SIZE=125
-WAIT_FULL=True
 TF_LAMBDA=0.1
 EPSILON=0.05
 SAMPLING_FRACTION=0.2
-GAMES=(Alien Amidar Assault Asterix BankHeist BattleZone Boxing Breakout ChopperCommand
-       DemonAttack Freeway Frostbite Gopher Hero Jamesbond Kangaroo Krull KungFuMaster
-       MsPacman Pong PrivateEye Qbert RoadRunner Seaquest UpNDown)
+GAMES=(Kangaroo DemonAttack CrazyClimber Gopher UpNDown Assault KungFuMaster Boxing Alien Seaquest)
 RUNS=(0 1 2 3)
 
 N_GAME=${#GAMES[@]}
@@ -53,7 +53,7 @@ decode_task() {
 
 if [ "$1" = "--list" ]; then
   echo "$N_TASKS tasks (#SBATCH --array must be 0-$(( N_TASKS - 1 ))):" \
-       "short $SHORT_SIZE, wait_full $WAIT_FULL, tf_lambda $TF_LAMBDA, epsilon_train $EPSILON, frac $SAMPLING_FRACTION"
+       "no resets, short $SHORT_SIZE, tf_lambda $TF_LAMBDA, epsilon_train $EPSILON, frac $SAMPLING_FRACTION"
   printf "%5s  %-15s %4s\n" task game run
   for (( t = 0; t < N_TASKS; t++ )); do
     decode_task $t
@@ -101,17 +101,18 @@ GIN_BINDINGS=(
   "--gin_bindings=BBFAgent.replay_scheme = \"short_long\""
   "--gin_bindings=BBFAgent.target_action_selection = True"
   "--gin_bindings=BBFAgent.tf_lambda = $TF_LAMBDA"
-  "--gin_bindings=BBFAgent.wait_for_full_short_term = $WAIT_FULL"
+  "--gin_bindings=BBFAgent.reset_every = 0"
+  "--gin_bindings=BBFAgent.wait_for_full_short_term = False"
   "--gin_bindings=JaxDQNAgent.epsilon_train = $EPSILON"
   "--gin_bindings=$BUFFER.sampling_fraction = $SAMPLING_FRACTION"
   "--gin_bindings=$BUFFER.short_term_buffer_size = $SHORT_SIZE"
 )
 
-RUN_NAME=suft_bbf_rr${RR}_tas_short${SHORT_SIZE}_frac${SAMPLING_FRACTION}_eps${EPSILON}_tf_lambda${TF_LAMBDA}_wait_full${WAIT_FULL}_run${RUN_NUMBER}_${GAME}_100k
+RUN_NAME=suft_bbf_rr${RR}_tas_short${SHORT_SIZE}_frac${SAMPLING_FRACTION}_eps${EPSILON}_tf_lambda${TF_LAMBDA}_noreset_run${RUN_NUMBER}_${GAME}_100k
 LOG_FILE=results/$RUN_NAME.log
 
 echo "Task $SLURM_ARRAY_TASK_ID/$N_TASKS: $GAME run $RUN_NUMBER, RR $RR, tf_lambda $TF_LAMBDA, epsilon_train $EPSILON," \
-     "sampling_fraction $SAMPLING_FRACTION, short_term_buffer_size $SHORT_SIZE, wait_for_full_short_term $WAIT_FULL -> $LOG_FILE"
+     "sampling_fraction $SAMPLING_FRACTION, short_term_buffer_size $SHORT_SIZE, no resets -> $LOG_FILE"
 
 source venv/bin/activate
 mkdir -p results

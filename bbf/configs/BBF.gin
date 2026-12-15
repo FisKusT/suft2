@@ -24,11 +24,11 @@ BBFAgent.update_horizon = 3
 BBFAgent.max_update_horizon = 10
 BBFAgent.min_gamma = 0.97
 BBFAgent.cycle_steps = 10_000
-BBFAgent.reset_every = 20_000 # Change if you change the replay ratio
+BBFAgent.reset_every = 0 # No resets (0 disables them). BBF uses 20_000, change it if you change the replay ratio
 BBFAgent.shrink_perturb_keys = "encoder,transition_model"
 BBFAgent.shrink_factor = 0.5
 BBFAgent.perturb_factor = 0.5
-BBFAgent.no_resets_after = 100_000 # Need to change if training longer
+BBFAgent.no_resets_after = 100_000 # Need to change if training longer (unused while reset_every = 0)
 BBFAgent.log_every = 100
 BBFAgent.replay_ratio = 64
 BBFAgent.batches_to_group = 2
@@ -42,7 +42,8 @@ BBFAgent.replay_scheme = 'short_long'    # 'prioritized' (BBF), 'uniform' or 'sh
 # 0 disables it. Q_old always comes from the online network, also with target_action_selection = True
 BBFAgent.tf_lambda = 1.0
 # After every reset, do no updates until the short term buffer is full again (it is emptied by the
-# reset). Requires replay_scheme = 'short_long' and reset_every > short_term_buffer_size
+# reset). Requires replay_scheme = 'short_long' and reset_every > short_term_buffer_size. Has no
+# effect with reset_every = 0 (no resets, so the short term buffer is never emptied)
 BBFAgent.wait_for_full_short_term = False
 BBFAgent.half_precision = False
 BBFAgent.network    = @bbf.spr_networks.RainbowDQNNetwork
