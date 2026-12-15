@@ -1,15 +1,15 @@
 #!/bin/bash
 # Submit bbf_suft.sh (BBF + SUFT, single replay buffer) as one job array per tf_lambda, with a
-# task for every (game, run) pair. Default: tf_lambda 0 and 1, epsilon_train 0.05, the 26 Atari
-# 100k games, runs 0-3 -> 2 job arrays of 104 tasks, 208 runs in total
+# task for every (game, run) pair. Default: tf_lambda 0.1, epsilon_train 0.05, the 26 Atari
+# 100k games, runs 0-3 -> 1 job array of 104 tasks
 # Each job array sends one email when the whole array has finished
 # Run it directly (not with sbatch), it calls sbatch itself
 #
 # Usage:
-#   ./submit_bbf_suft.sh                          the 2 job arrays
+#   ./submit_bbf_suft.sh                          the tf_lambda 0.1 job array
 #   ./submit_bbf_suft.sh Alien Pong               only these games
 # Options (environment variables):
-#   TF_LAMBDAS      SUFT weights, one job array each, default "0 1"
+#   TF_LAMBDAS      SUFT weights, one job array each, default "0.1"
 #   EPSILON         epsilon_train, default 0.05
 #   RUNS            run numbers, default "0 1 2 3"
 #   PARTITION       Slurm partition, default shaham-L40-fast
@@ -22,7 +22,7 @@ SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # The repo the jobs run in: the one this script is in (it is passed to the jobs, since
 # bbf_suft.sh runs from a copy in the Slurm spool directory)
 REPO_DIR=$(cd "$SCRIPT_DIR/.." && pwd)
-TF_LAMBDAS=${TF_LAMBDAS:-"0 1"}
+TF_LAMBDAS=${TF_LAMBDAS:-"0.1"}
 EPSILON=${EPSILON:-0.05}
 RUNS=${RUNS:-"0 1 2 3"}
 PARTITION=${PARTITION:-shaham-L40-fast}
