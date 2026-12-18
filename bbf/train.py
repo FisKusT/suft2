@@ -178,6 +178,12 @@ def print_replay_config(base_dir, run_number):
     print(f'  wait after reset:    {wait}'
           + (', no updates until the short term buffer is full again'
              if wait else ''))
+    long_only = int(query_gin('BBFAgent.long_term_only_after_resets', 0) or 0)
+    print('  long term only:      '
+          + (f'from reset {long_only} until the end of training: the short '
+             'term buffer is flushed into the long term buffer, new '
+             'transitions go into the long term buffer, no SUFT term'
+             if long_only > 0 else 'never'))
   else:
     print(f'BBF with replay_scheme={replay_scheme} (from the gin configs)')
     print(f'  game:                {query_gin("DataEfficientAtariRunner.game_name")}')

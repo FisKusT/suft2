@@ -1018,6 +1018,11 @@ class ShortLongTermJaxSubsequenceParallelEnvReplayBuffer(
   `flush_short_term()` (called by the agent at every network reset) moves the
   whole short term buffer into the long term buffer, so the short term buffer
   then refills with the transitions collected after the reset.
+
+  `stop_short_term()` flushes the short term buffer for good: from then on new
+  transitions go straight into the long term buffer with the max recorded
+  priority and every batch comes from the long term buffer, as in BBF's
+  prioritized replay.
   """
 
   def __init__(self,
@@ -1078,11 +1083,15 @@ class ShortLongTermJaxSubsequenceParallelEnvReplayBuffer(
     # add_count when the short term buffer was last flushed: it only holds the
     # transitions added since then.
     self.short_term_start = 0
+    # Set by stop_short_term(): no short term buffer from then on.
+    self.short_term_stopped = False
     logging.info('\t short_term_buffer_size: %d', short_term_buffer_size)
     logging.info('\t sampling_fraction: %f', sampling_fraction)
 
   def _num_short(self):
     """Number of transitions per environment in the short term buffer."""
+    if self.short_term_stopped:
+      return 0
     return min(int(self.add_count) - self.short_term_start, self._short_length)
 
   @property
@@ -1092,6 +1101,8 @@ class ShortLongTermJaxSubsequenceParallelEnvReplayBuffer(
 
   def short_term_refilling(self):
     """Whether the short term buffer was flushed and is not full again yet."""
+    if self.short_term_stopped:
+      return False
     return self.short_term_start > 0 and self._num_short() < self._short_length
 
   def _num_long(self):
@@ -1107,8 +1118,12 @@ class ShortLongTermJaxSubsequenceParallelEnvReplayBuffer(
   def _add(self, *args):
     """Adds a transition to the short term buffer.
 
-    The oldest short term transition moves to the long term buffer.
+    The oldest short term transition moves to the long term buffer. After
+    stop_short_term() the transition goes straight into the long term buffer,
+    with the priority it is added with (the max recorded priority).
     """
+    if self.short_term_stopped:
+      return PrioritizedJaxSubsequenceParallelEnvReplayBuffer._add(self, *args)
     self._check_args_length(*args)
     # The priority argument is ignored: new transitions start in the short term
     # buffer, whose transitions are kept out of the sum tree.
@@ -1146,6 +1161,17 @@ class ShortLongTermJaxSubsequenceParallelEnvReplayBuffer(
     self.short_term_start = int(self.add_count)
     logging.info('\t Flushed %d transitions from the short term buffer into '
                  'the long term buffer.', num_short * self._n_envs)
+
+  def stop_short_term(self):
+    """Moves the short term buffer into the long term buffer for good.
+
+    New transitions then go straight into the long term buffer and batches are
+    taken from the long term buffer only.
+    """
+    self.flush_short_term()
+    self.short_term_stopped = True
+    logging.info('\t Short term buffer stopped at add_count %d: long term '
+                 'buffer only from now on.', int(self.add_count))
 
   def _short_id_range(self):
     """Absolute [min, max) time positions the short term sampler draws from.
@@ -1228,8 +1254,12 @@ class ShortLongTermJaxSubsequenceParallelEnvReplayBuffer(
     chunk_size = batch_size // num_chunks
     short_per_chunk = int(round(chunk_size * self._sampling_fraction))
     long_per_chunk = chunk_size - short_per_chunk
-    if (self._num_short_sampleable() * self._n_envs
-        < short_per_chunk * num_chunks):
+    if self.short_term_stopped:
+      # No short term buffer anymore: take everything from the long term
+      # buffer.
+      short_per_chunk, long_per_chunk = 0, chunk_size
+    elif (self._num_short_sampleable() * self._n_envs
+          < short_per_chunk * num_chunks):
       # Not enough samples in the short term buffer (it is refilling after a
       # flush): take everything from the long term buffer.
       short_per_chunk, long_per_chunk = 0, chunk_size

@@ -1077,6 +1077,7 @@ class BBFAgent(dqn_agent.JaxDQNAgent):
       offline_update_frac=0,
       tf_lambda=0.0,
       wait_for_full_short_term=False,
+      long_term_only_after_resets=0,
       suft_debug_checks=False,
       summary_writer=None,
       half_precision=False,
@@ -1166,6 +1167,14 @@ class BBFAgent(dqn_agent.JaxDQNAgent):
       wait_for_full_short_term: bool, after every reset, do no gradient or
         target network updates until the short term buffer, emptied by the
         reset, is full again. Requires replay_scheme='short_long'.
+      long_term_only_after_resets: int, number of network resets after which
+        only the long term buffer is used until the end of training (1: from
+        the first reset): at that reset the short term buffer is flushed into
+        the long term buffer for good, new transitions go straight into the
+        long term buffer, batches come from the long term buffer only, so the
+        SUFT term (short term samples only) is no longer added and
+        wait_for_full_short_term no longer pauses training. 0 disables it.
+        Requires replay_scheme='short_long'.
       suft_debug_checks: bool, validate the SUFT term while training (masks,
         loss composition, detached Q_old) and print SUFT loss values. Slow,
         for debugging only.
@@ -1216,6 +1225,16 @@ class BBFAgent(dqn_agent.JaxDQNAgent):
                          "each reset")
     logging.info("\t wait_for_full_short_term: %s",
                  self._wait_for_full_short_term)
+    self._long_term_only_after_resets = int(long_term_only_after_resets)
+    if self._long_term_only_after_resets > 0 and replay_scheme != "short_long":
+      raise ValueError("long_term_only_after_resets > 0 requires "
+                       "replay_scheme='short_long', got '{}'".format(
+                           replay_scheme))
+    logging.info("\t long_term_only_after_resets: %d",
+                 self._long_term_only_after_resets)
+    # Network resets actually done (cumulative_resets also counts the skipped
+    # ones after no_resets_after)
+    self._resets_done = 0
     self._suft_debug_checks = bool(suft_debug_checks) and self._use_suft
     self._suft_debug_count = 0
     self._suft_grad_checks_done = set()
@@ -1602,9 +1621,21 @@ class BBFAgent(dqn_agent.JaxDQNAgent):
     if self.reset_priorities:
       self._replay.reset_priorities()
     if self._replay_scheme == "short_long":
-      # The short term buffer restarts empty, holding only the transitions
-      # collected by the reset network.
-      self._replay.flush_short_term()
+      self._resets_done += 1
+      if (self._long_term_only_after_resets > 0 and
+          self._resets_done >= self._long_term_only_after_resets):
+        if not self._replay.short_term_stopped:
+          # long_term_only_after_resets: flush the short term buffer into the
+          # long term buffer for good, long term buffer only (no SUFT) until
+          # the end of training.
+          logging.info("\t Reset %d at step %s: long term buffer only (no "
+                       "SUFT) until the end of training.", self._resets_done,
+                       self.training_steps)
+          self._replay.stop_short_term()
+      else:
+        # The short term buffer restarts empty, holding only the transitions
+        # collected by the reset network.
+        self._replay.flush_short_term()
       # Drop the batches sampled before the reset, which hold pre-reset short
       # term samples. The new prefetcher samples its first batch at the next
       # update.

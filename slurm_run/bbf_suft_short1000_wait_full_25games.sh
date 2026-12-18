@@ -108,7 +108,9 @@ GIN_BINDINGS=(
   "--gin_bindings=$BUFFER.short_term_buffer_size = $SHORT_SIZE"
 )
 
-RUN_NAME=suft_bbf_rr${RR}_tas_short${SHORT_SIZE}_frac${SAMPLING_FRACTION}_eps${EPSILON}_tf_lambda${TF_LAMBDA}_wait_full${WAIT_FULL}_run${RUN_NUMBER}_${GAME}_100k
+# Run name of wait_for_full_short_term True: short_wait_full_long_keep_training (False keeps wait_fullFalse)
+if [ "$WAIT_FULL" = True ]; then WAIT_TAG=short_wait_full_long_keep_training; else WAIT_TAG=wait_full$WAIT_FULL; fi
+RUN_NAME=suft_bbf_rr${RR}_tas_short${SHORT_SIZE}_frac${SAMPLING_FRACTION}_eps${EPSILON}_tf_lambda${TF_LAMBDA}_${WAIT_TAG}_run${RUN_NUMBER}_${GAME}_100k
 LOG_FILE=results/$RUN_NAME.log
 
 echo "Task $SLURM_ARRAY_TASK_ID/$N_TASKS: $GAME run $RUN_NUMBER, RR $RR, tf_lambda $TF_LAMBDA, epsilon_train $EPSILON," \
