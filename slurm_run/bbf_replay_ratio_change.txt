@@ -23,12 +23,13 @@ Values for each RR:
   ------+--------------+------------------+------------
   0.25  |      8       |        1         |  160_000
   1     |     32       |        1         |   40_000
-  2     |     64       |        2         |   20_000    <- current BBF.gin
+  2     |     64       |        2         |   20_000
   4     |    128       |        4         |   10_000
-  8     |    256       |        8         |    5_000    <- BBF paper default
+  8     |    256       |        8         |    5_000    <- current BBF.gin, BBF paper default
 
-RR 2 is what BBF.gin holds now and RR 8 is what it held before the
-"RR of 2" commit. The other three rows are derived with the rules below.
+RR 8 is what BBF.gin holds now (as it did before the "RR of 2" commit);
+RR 2 is what it held from that commit until the switch back to RR 8.
+The other three rows are derived with the rules below.
 
 
 2. Where the values come from
@@ -88,6 +89,22 @@ n-step / gamma annealing would never finish.
 
   BBFAgent.target_update_tau = 0.005, JaxDQNAgent.target_update_period = 1
       Also per gradient step. No change needed.
+
+
+4b. Changing RR for one sweep only
+----------------------------------
+
+Instead of editing BBF.gin, the three values can be passed as gin bindings,
+which override the gin files (bbf/train.py applies the bindings after them).
+slurm_run/bbf_suft_small_short_sweep_rr8.sh does this for RR 8 (the same
+values as BBF.gin now, so there the bindings only pin RR 8 in case
+BBF.gin changes again):
+
+    --gin_bindings=BBFAgent.replay_ratio = 256
+    --gin_bindings=BBFAgent.batches_to_group = 8
+    --gin_bindings=BBFAgent.reset_every = 5000
+
+Bindings change the RR of that one script only.
 
 
 5. Run names

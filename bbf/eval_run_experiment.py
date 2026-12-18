@@ -30,6 +30,11 @@ import numpy as np
 import tensorflow as tf
 
 
+# Atari 30K: the run stops after this many iterations of Runner.training_steps
+# (10,000 agent steps each in BBF.gin), i.e. after 30,000 steps, while every
+# setting (num_iterations, resets, schedules, ...) stays that of Atari 100K.
+STOP_AFTER_ITERATIONS = 3
+
 atari_human_scores = {
     'Alien': 7127.7,
     'Amidar': 1719.5,
@@ -631,6 +636,15 @@ class DataEfficientAtariRunner(run_experiment.Runner):
       statistics = self._run_one_iteration(iteration)
       self._log_experiment(iteration, statistics)
       # self._checkpoint_experiment(iteration) # disabled checkpointing since we don't need it
+      # Atari 30K: stop after the first STOP_AFTER_ITERATIONS iterations (train
+      # + eval each), with every setting still that of the 100K configs.
+      if iteration + 1 >= STOP_AFTER_ITERATIONS:
+        logging.info(
+            'Stopping after iteration %d (%d iterations of %d training steps)',
+            iteration, STOP_AFTER_ITERATIONS, self._training_steps)
+        print(f'Stopping after iteration {iteration}: {STOP_AFTER_ITERATIONS} '
+              f'iterations of {self._training_steps} training steps')
+        break
     self._summary_writer.flush()
 
 
