@@ -62,7 +62,8 @@ bbf.spr_networks.ImpalaCNN.num_blocks = 2
 # Note these parameters are from DER (van Hasselt et al, 2019)
 bbf.agent.spr_agent.create_scaling_optimizer.eps = 0.00015
 bbf.agent.spr_agent.create_scaling_optimizer.weight_decay = 0.1
-# Atari 100K benchmark doesn't use sticky actions.
+# Atari 100K benchmark doesn't use sticky actions (False: repeat_action_probability 0.0); True uses
+# sticky actions (repeat_action_probability 0.25), as in every run before Dec 22, 2026.
 atari_lib.create_atari_environment.sticky_actions = True
 AtariPreprocessing.terminal_on_life_loss = True
 Runner.num_iterations = 10

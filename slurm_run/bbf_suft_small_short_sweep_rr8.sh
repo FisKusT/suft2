@@ -24,8 +24,8 @@
 # RR 8 comes from bbf/configs/BBF.gin (replay_ratio 256, batches_to_group 8, reset_every 5_000: 18 resets, see
 # slurm_run/bbf_replay_ratio_change.txt). The RR in the run name is read from the gin configs.
 # wait_for_full_short_term needs reset_every > short_term_buffer_size, which holds for every size here (max 128).
-# Same gin bindings and log / result names as bbf_suft_small_short_sweep.sh, apart from rr8 and _30k in the name
-# (Atari 30K: bbf/eval_run_experiment.py stops every run after 3 iterations, 30K steps, of the 100K configs).
+# Same gin bindings and log / result names as bbf_suft_small_short_sweep.sh, apart from rr8 in the name. Runs are
+# full Atari 100K (10 iterations of 10,000 steps). The earlier runs of this sweep stopped at 30K and are named _30k.
 # RR 8 does 4x the gradient steps of RR 2, so a task takes roughly 4x as long.
 # One email when the whole array has finished: --mail-type=END on a job array sends a single
 # email for the array, not one per task (adding ARRAY_TASKS to --mail-type would make it per task)
@@ -152,7 +152,7 @@ echo "Job $SLURM_ARRAY_TASK_ID/$N_TASKS: $GAME runs ${JOB_RUNS[*]}, RR $RR, tf_l
 # Starts the runs in the background, then waits for all of them. The job fails if any run fails
 PIDS=()
 for RUN_NUMBER in "${JOB_RUNS[@]}"; do
-  RUN_NAME=suft_bbf_rr${RR}_tas_short${SHORT_SIZE}_frac${SAMPLING_FRACTION}_eps${EPSILON}_tf_lambda${TF_LAMBDA}_wait_full${WAIT_FULL}_run${RUN_NUMBER}_${GAME}_30k
+  RUN_NAME=suft_bbf_rr${RR}_tas_short${SHORT_SIZE}_frac${SAMPLING_FRACTION}_eps${EPSILON}_tf_lambda${TF_LAMBDA}_wait_full${WAIT_FULL}_run${RUN_NUMBER}_${GAME}_100k
   LOG_FILE=results/$RUN_NAME.log
   echo "  run $RUN_NUMBER -> $LOG_FILE"
   # bbf/train.py prints the replay buffer configuration at the top of the log
