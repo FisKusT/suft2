@@ -191,8 +191,14 @@ class DataEfficientAtariRunner(run_experiment.Runner):
       num_eval_envs=100,
       num_train_envs=4,
       eval_one_to_one=True,
+      stop_after_steps=None,
   ):
-    """Specify the number of evaluation episodes."""
+    """Specify the number of evaluation episodes.
+
+    stop_after_steps: int or None, stop the run at the end of the first
+      iteration (train + eval) that reaches this many training steps, with
+      num_iterations and every other setting unchanged. None: no early stop.
+    """
     create_environment_fn = functools.partial(
         create_environment_fn, game_name=game_name
     )
@@ -214,6 +220,7 @@ class DataEfficientAtariRunner(run_experiment.Runner):
     self.num_eval_envs = num_eval_envs
     self.num_train_envs = num_train_envs
     self.eval_one_to_one = eval_one_to_one
+    self._stop_after_steps = stop_after_steps
 
     self.train_envs = [
         self.create_environment_fn() for i in range(num_train_envs)
@@ -631,6 +638,15 @@ class DataEfficientAtariRunner(run_experiment.Runner):
       statistics = self._run_one_iteration(iteration)
       self._log_experiment(iteration, statistics)
       # self._checkpoint_experiment(iteration) # disabled checkpointing since we don't need it
+      steps_done = (iteration + 1) * self._training_steps
+      if (self._stop_after_steps is not None
+          and steps_done >= self._stop_after_steps):
+        logging.info(
+            'Stopping after iteration %d (%d iterations of %d training steps)',
+            iteration, iteration + 1, self._training_steps)
+        print(f'Stopping after iteration {iteration}: {iteration + 1} '
+              f'iterations of {self._training_steps} training steps')
+        break
     self._summary_writer.flush()
 
 

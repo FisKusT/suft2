@@ -1,5 +1,5 @@
 #!/bin/bash
-#SBATCH --job-name=bbf_base_rr8_30k
+#SBATCH --job-name=bbf_base_rr8_20k
 #SBATCH --partition=shaham-L40-fast
 #SBATCH --gres=gpu:1
 #SBATCH --cpus-per-task=12
@@ -22,11 +22,10 @@
 #   games                            CrazyClimber Krull Assault RoadRunner Breakout KungFuMaster UpNDown Jamesbond
 #                                    Freeway DemonAttack Gopher Pong Boxing Hero BattleZone
 #   runs                             0 1 2 3, in pairs (0 1) and (2 3)
-#   length                           Atari 30K: Runner.num_iterations = 3 (3 iterations of 10,000 steps, each followed
-#                                    by the 100-episode evaluation). num_iterations only sets the number of
-#                                    iterations, so resets (every 5000 steps, no_resets_after 100_000), the n-step /
-#                                    gamma annealing and everything else are those of the Atari 100K configs, as in
-#                                    the earlier _30k runs.
+#   length                           Atari 20K: DataEfficientAtariRunner.stop_after_steps = 20000 stops the run after
+#                                    iteration 1 (2 iterations of 10,000 steps, each followed by the 100-episode
+#                                    evaluation). Runner.num_iterations stays 10, and every
+#                                    other setting is that of the Atari 100K configs.
 # Each job runs 2 runs of the same game at the same time on its one GPU, each with half of the job's CPUs (12) and
 # half of GPU_MEM_GB (40GB) of GPU memory. JAX would otherwise preallocate 75% of the GPU per process, so the second
 # run would run out of memory. --mem (32G) is the host RAM of the whole job, shared by both runs.
@@ -53,8 +52,8 @@ EPSILON=0.05
 GAMES=(CrazyClimber Krull Assault RoadRunner Breakout KungFuMaster UpNDown Jamesbond
        Freeway DemonAttack Gopher Pong Boxing Hero BattleZone)
 RUNS=(0 1 2 3)
-# Atari 30K: 3 iterations of Runner.training_steps (10,000 in BBF.gin)
-NUM_ITERATIONS=3
+# The run stops after this many training steps (a multiple of Runner.training_steps, 10,000 in BBF.gin)
+STOP_AFTER_STEPS=20000
 
 # RR 8: gin replay_ratio = RR * batch_size (32), batches_to_group = RR, reset_every = 40_000 / RR
 GIN_REPLAY_RATIO=256
@@ -85,7 +84,7 @@ decode_task() {
 if [ "$1" = "--list" ]; then
   echo "$N_TASKS jobs of $RUNS_PER_JOB runs (#SBATCH --array must be 0-$(( N_TASKS - 1 ))):" \
        "replay_scheme $REPLAY_SCHEME, tf_lambda $TF_LAMBDA, wait_full $WAIT_FULL, epsilon_train $EPSILON," \
-       "gin replay_ratio $GIN_REPLAY_RATIO, $NUM_ITERATIONS iterations"
+       "gin replay_ratio $GIN_REPLAY_RATIO, stop after $STOP_AFTER_STEPS steps"
   printf "%5s  %-15s %s\n" job game runs
   for (( t = 0; t < N_TASKS; t++ )); do
     decode_task $t
@@ -130,8 +129,12 @@ if [ -z "$TRAINING_STEPS" ]; then
   echo "Could not read Runner.training_steps from the gin configs" >&2
   exit 1
 fi
-# Run length for the name: 30k for 3 iterations of 10,000 steps
-STEPS_K=$(( NUM_ITERATIONS * TRAINING_STEPS / 1000 ))k
+if (( STOP_AFTER_STEPS % TRAINING_STEPS != 0 )); then
+  echo "STOP_AFTER_STEPS ($STOP_AFTER_STEPS) must be a multiple of Runner.training_steps ($TRAINING_STEPS)" >&2
+  exit 1
+fi
+# Run length for the name: 20k for 20,000 steps
+STEPS_K=$(( STOP_AFTER_STEPS / 1000 ))k
 
 # Sticky actions (True / False) from the gin configs (the game config wins over BBF.gin), _nosticky in the run name
 # when they are off
@@ -153,7 +156,7 @@ GIN_BINDINGS=(
   "--gin_bindings=BBFAgent.tf_lambda = $TF_LAMBDA"
   "--gin_bindings=BBFAgent.wait_for_full_short_term = $WAIT_FULL"
   "--gin_bindings=JaxDQNAgent.epsilon_train = $EPSILON"
-  "--gin_bindings=Runner.num_iterations = $NUM_ITERATIONS"
+  "--gin_bindings=DataEfficientAtariRunner.stop_after_steps = $STOP_AFTER_STEPS"
 )
 
 # Share of the GPU memory each run may use: GPU_MEM_GB / RUNS_PER_JOB out of the GPU's total memory
@@ -175,7 +178,7 @@ mkdir -p results
 
 echo "Job $SLURM_ARRAY_TASK_ID/$N_TASKS: $GAME runs ${JOB_RUNS[*]}, RR $RR, replay_scheme $REPLAY_SCHEME," \
      "tf_lambda $TF_LAMBDA, wait_for_full_short_term $WAIT_FULL, epsilon_train $EPSILON, sticky_actions $STICKY," \
-     "$NUM_ITERATIONS iterations of $TRAINING_STEPS steps;" \
+     "stop after $STOP_AFTER_STEPS steps;" \
      "per run: GPU memory fraction $MEM_FRACTION of ${GPU_TOTAL_MIB} MiB, $CPUS_PER_RUN CPUs"
 
 # Starts the runs in the background, then waits for all of them. The job fails if any run fails
